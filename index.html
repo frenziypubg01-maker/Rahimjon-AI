@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rahimjon AI — Voice & Text</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app">
+    <!-- Chap panel: Profil va boshqaruv -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="avatar">R</div>
+        <div>
+          <h1>Rahimjon AI</h1>
+          <p>Shaxsiy ovozli yordamchi</p>
+        </div>
+      </div>
+
+      <div class="status-badge">
+        <span class="dot"></span>
+        Faqat matn + ovozli (galasovoy)
+      </div>
+
+      <div class="card">
+        <h2>Profil</h2>
+        <div class="row"><span>Ism</span><strong>Rahimjon</strong></div>
+        <div class="row"><span>Hudud</span><strong>Zangiota, Toshkent</strong></div>
+        <div class="row"><span>Sinf</span><strong>8-sinf</strong></div>
+        <div class="row"><span>Yo‘nalish</span><strong>IT / JavaScript</strong></div>
+        <div class="row"><span>Kanal</span><strong>FRENZIY</strong></div>
+      </div>
+
+      <div class="card">
+        <h2>Texnika</h2>
+        <div class="row"><span>Noutbuk</span><strong>Lenovo i5 / 16GB</strong></div>
+        <div class="row"><span>Telefon</span><strong>Redmi Note 12</strong></div>
+        <div class="row"><span>Media</span><strong>Rasm &amp; Video o‘chiq</strong></div>
+      </div>
+
+      <div class="sidebar-actions">
+        <button class="btn" id="copyPromptBtn" type="button">System Promptni nusxalash</button>
+        <button class="btn" id="exportTxtBtn" type="button">Chatni .txt yuklab olish</button>
+        <button class="btn danger" id="clearChatBtn" type="button">Chatni tozalash</button>
+      </div>
+    </aside>
+
+    <!-- O‘ng panel: Asosiy chat -->
+    <main class="chat-panel">
+      <header class="topbar">
+        <div>
+          <div class="topbar-title">Shaxsiy AI Chat</div>
+          <div class="topbar-sub" id="statusText">Tayyor — yoz yoki mikrofonni bos</div>
+        </div>
+        <div class="controls">
+          <button class="pill active" id="ttsBtn" type="button">Ovoz: ON</button>
+          <button class="pill" id="stopBtn" type="button">To‘xtat</button>
+        </div>
+      </header>
+
+      <section class="messages" id="messages" aria-live="polite"></section>
+
+      <div class="quick-bar">
+        <button class="chip" type="button" data-q="Men haqimda barcha ma'lumotlarni ayt">Men haqimda</button>
+        <button class="chip" type="button" data-q="Kvadrat tenglama x^2 - 5x + 6 = 0 ni yechib ber">Algebra misol</button>
+        <button class="chip" type="button" data-q="JavaScriptda fetch va async/await ni sodda tushuntir">JS tushuntir</button>
+        <button class="chip" type="button" data-q="PUBG TDMda pozitsiya va harakat bo'yicha maslahat ber">PUBG TDM</button>
+      </div>
+
+      <form class="composer" id="composer">
+        <button class="mic-btn" id="micBtn" type="button" title="Ovoz bilan gapirish">🎤</button>
+        <input
+          class="input"
+          id="promptInput"
+          type="text"
+          placeholder="Lyuboy savol yoz yoki mikrofonni bos..."
+          autocomplete="off"
+        />
+        <button class="send-btn" type="submit">Yubor</button>
+      </form>
+    </main>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "rahimjon_ai_v2_messages";
+    const API_ENDPOINT = "/.netlify/functions/chat";
+
+    const USER_PROFILE = {
+      name: "Rahimjon",
+      location: "Zangiota tumani, Toshkent viloyati (Toshkent shahri / Chilonzor yo'nalishi)",
+      family: "Onasi, opasi va singlisi bilan yashaydi",
+      school: "8-sinf (matematika, algebra, ingliz tili, ona tili, rus tili, tarix, informatika, Kelajak soati)",
+      goal: "IT va dasturlash kursi, JavaScript, o'yin va sayt yaratish",
+      laptop: "Lenovo (Intel Core i5, 16 GB RAM, 512 GB, Windows 11)",
+      phone: "Redmi Note 12 (6/128 GB)",
+      tools: "VS Code, Git/GitHub, Netlify, OBS Studio, Bandicam, PRISM Live Studio, CapCut, Gameloop, TLauncher",
+      handles: "FRENZIY / @FRENZIY777 (YouTube), @upg_frenziy (Instagram), @UPGFRENZIY (Telegram), Frenzy001 (TLauncher)",
+      interests: "PUBG Mobile (TDM, Classic, Ace Dominator), Minecraft (TLauncher, shaderlar), Roblox, CapCut montaj, chizmachilik, virtual pianino, VR"
+    };
+
+    const SYSTEM_PROMPT = [
+      "Sen Rahimjonning shaxsiy ovozli va matnli AI yordamchisisan.",
+      "Qoidalar: Faqat matn va ovozli javob ber. Rasm yasama, video bilan gaplashma. O'zbek tilida, aniq va samimiy javob ber. Murakkab savollarga (matematika, algebra, kod, fan, hayot) to'liq yechim ber.",
+      `Profil: Ism - ${USER_PROFILE.name}; Hudud - ${USER_PROFILE.location}; Oila - ${USER_PROFILE.family}; O'qish - ${USER_PROFILE.school}; Maqsad - ${USER_PROFILE.goal}; Noutbuk - ${USER_PROFILE.laptop}; Telefon - ${USER_PROFILE.phone}; Vositalar - ${USER_PROFILE.tools}; Kanallar - ${USER_PROFILE.handles}; Qiziqishlar - ${USER_PROFILE.interests}.`
+    ].join("\n");
+
+    const messagesEl = document.getElementById("messages");
+    const composerEl = document.getElementById("composer");
+    const inputEl = document.getElementById("promptInput");
+    const micBtn = document.getElementById("micBtn");
+    const ttsBtn = document.getElementById("ttsBtn");
+    const stopBtn = document.getElementById("stopBtn");
+    const statusText = document.getElementById("statusText");
+    const copyPromptBtn = document.getElementById("copyPromptBtn");
+    const exportTxtBtn = document.getElementById("exportTxtBtn");
+    const clearChatBtn = document.getElementById("clearChatBtn");
+
+    let voiceEnabled = true;
+    let isBusy = false;
+    let messages = loadMessages();
+
+    function loadMessages() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+      } catch {
+        return [];
+      }
+    }
+
+    function saveMessages() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(messages));
+    }
+
+    function currentTime() {
+      return new Date().toLocaleTimeString("uz-UZ", { hour: "2-digit", minute: "2-digit" });
+    }
+
+    function renderBubble(entry) {
+      const wrap = document.createElement("div");
+      wrap.className = `msg-wrap ${entry.role}`;
+
+      const bubble = document.createElement("div");
+      bubble.className = "msg";
+      bubble.textContent = entry.text;
+
+      const meta = document.createElement("div");
+      meta.className = "meta";
+      meta.textContent = `${entry.role === "user" ? USER_PROFILE.name : "AI"} • ${entry.time}`;
+
+      wrap.append(bubble, meta);
+      messagesEl.appendChild(wrap);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+
+    function pushMessage(role, text) {
+      const entry = { role, text, time: currentTime() };
+      messages.push(entry);
+      saveMessages();
+      renderBubble(entry);
+    }
+
+    function speak(text) {
+      if (!voiceEnabled || !("speechSynthesis" in window)) return;
+      window.speechSynthesis.cancel();
+      const plain = text.replace(/[*_`#>-]/g, " ").slice(0, 800);
+      const utterance = new SpeechSynthesisUtterance(plain);
+      utterance.lang = "uz-UZ";
+      utterance.rate = 1.0;
+      window.speechSynthesis.speak(utterance);
+    }
+
+    function fallbackProfileAnswer(text) {
+      const q = text.toLowerCase();
+      if (q.includes("men haqimda") || q.includes("profil") || q.includes("kimman")) {
+        return `${USER_PROFILE.name}, ${USER_PROFILE.location}. ${USER_PROFILE.school}. Maqsading: ${USER_PROFILE.goal}. Texnikang: ${USER_PROFILE.laptop} va ${USER_PROFILE.phone}.`;
+      }
+      return null;
+    }
+
+    async function sendPrompt(rawText) {
+      const text = rawText.trim();
+      if (!text || isBusy) return;
+
+      isBusy = true;
+      pushMessage("user", text);
+      inputEl.value = "";
+      statusText.textContent = "Javob tayyorlanmoqda...";
+
+      try {
+        const res = await fetch(API_ENDPOINT, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            message: text,
+            systemPrompt: SYSTEM_PROMPT,
+            history: messages.slice(-12).map((m) => ({
+              who: m.role,
+              text: m.text
+            }))
+          })
+        });
+
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        const reply = data.reply || "Bo'sh javob qaytdi.";
+        pushMessage("ai", reply);
+        speak(reply);
+      } catch {
+        const local = fallbackProfileAnswer(text);
+        const reply =
+          local ||
+          "Backend API ulanmagan yoki GEMINI_API_KEY sozlanmagan. Netlify'da /.netlify/functions/chat va kalitni tekshir — shundan keyin lyuboy murakkab savolga javob beradi.";
+        pushMessage("ai", reply);
+        speak(reply);
+      } finally {
+        isBusy = false;
+        statusText.textContent = "Tayyor — yoz yoki mikrofonni bos";
+      }
+    }
+
+    // Boshlang'ich ko'rinish
+    if (messages.length === 0) {
+      pushMessage(
+        "ai",
+        `Salom, ${USER_PROFILE.name}! Profil yuklandi, rasm va video o'chirilgan. Matn yoki mikrofon orqali lyuboy savol bera olasan.`
+      );
+    } else {
+      messages.forEach(renderBubble);
+    }
+
+    composerEl.addEventListener("submit", (e) => {
+      e.preventDefault();
+      sendPrompt(inputEl.value);
+    });
+
+    document.querySelectorAll(".chip").forEach((chip) => {
+      chip.addEventListener("click", () => sendPrompt(chip.dataset.q));
+    });
+
+    ttsBtn.addEventListener("click", () => {
+      voiceEnabled = !voiceEnabled;
+      ttsBtn.classList.toggle("active", voiceEnabled);
+      ttsBtn.textContent = voiceEnabled ? "Ovoz: ON" : "Ovoz: OFF";
+      if (!voiceEnabled && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+    });
+
+    stopBtn.addEventListener("click", () => {
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    });
+
+    copyPromptBtn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(SYSTEM_PROMPT);
+        copyPromptBtn.textContent = "Nusxalandi";
+        setTimeout(() => (copyPromptBtn.textContent = "System Promptni nusxalash"), 1500);
+      } catch {
+        statusText.textContent = "Nusxalashga ruxsat berilmadi";
+      }
+    });
+
+    exportTxtBtn.addEventListener("click", () => {
+      const content = messages
+        .map((m) => `[${m.time}] ${m.role === "user" ? USER_PROFILE.name : "AI"}: ${m.text}`)
+        .join("\n\n");
+      const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "rahimjon-ai-chat.txt";
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    clearChatBtn.addEventListener("click", () => {
+      messages = [];
+      saveMessages();
+      messagesEl.innerHTML = "";
+      pushMessage("ai", "Chat tozalandi. Yangi savol beraver.");
+    });
+
+    // Ovozni tanish (STT)
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (SpeechRec) {
+      const rec = new SpeechRec();
+      rec.lang = "uz-UZ";
+      rec.interimResults = false;
+      let listening = false;
+
+      micBtn.addEventListener("click", () => {
+        if (listening) {
+          rec.stop();
+          return;
+        }
+        try {
+          rec.start();
+        } catch {}
+      });
+
+      rec.onstart = () => {
+        listening = true;
+        micBtn.classList.add("listening");
+        statusText.textContent = "Eshitmoqdaman... gapir";
+      };
+
+      rec.onend = () => {
+        listening = false;
+        micBtn.classList.remove("listening");
+        if (!isBusy) statusText.textContent = "Tayyor — yoz yoki mikrofonni bos";
+      };
+
+      rec.onresult = (e) => {
+        const spoken = e.results[0][0].transcript;
+        sendPrompt(spoken);
+      };
+
+      rec.onerror = () => {
+        listening = false;
+        micBtn.classList.remove("listening");
+        statusText.textContent = "Mikrofon ruxsatini tekshir";
+      };
+    } else {
+      micBtn.disabled = true;
+      micBtn.title = "Brauzer ovoz tanishni qo'llamaydi";
+    }
+  </script>
+</body>
+</html>
